@@ -6,7 +6,7 @@
   },
   "workspaceFolder": "/workspaces/proyecto-ia",
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/proyecto-ia,type=bind",
-  "forwardPorts": [5000, 8888],
+  "forwardPorts": [4200, 5000, 8888],
   "customizations": {
     "vscode": {
       "extensions": [
