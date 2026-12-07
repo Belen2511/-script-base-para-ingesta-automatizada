@@ -44,6 +44,8 @@ comerciales); si se define, el cliente la envía como parámetro `apikey`.
 │   └── sources.yaml          # Ubicaciones y variables a descargar
 ├── src/
 │   ├── main.py               # Script principal: orquesta con asyncio.gather()
+│   ├── pipeline.py           # Flow de Prefect: ingesta -> limpieza -> guardado
+│   ├── pipeline_trazable.py  # Flow de Prefect + MLflow: entrena, registra y traza
 │   ├── check_env.py          # Verificación del entorno (Checkpoint 1)
 │   └── ingestion/            # Paquete de ingesta
 │       ├── client.py         # DataCollector: sesión httpx async, timeout, reintentos
@@ -116,6 +118,78 @@ Ejemplo de salida:
 
 Códigos de salida: `0` todo OK · `1` alguna fuente falló (las demás se guardan igual) ·
 `2` configuración inválida · `130` interrumpido con Ctrl+C.
+
+### Pipeline orquestado con Prefect
+
+`src/pipeline.py` coordina el mismo motor de ingesta con un `@flow` y tres `@task`:
+`ingestar_ubicacion` (una por ciudad, en paralelo), `limpiar_datos` y `guardar_resultado`.
+
+Terminal 1:
+
+```bash
+prefect server start
+```
+
+Terminal 2 (Linux / Dev Container):
+
+```bash
+PREFECT_API_URL=http://127.0.0.1:4200/api python src/pipeline.py
+```
+
+El historial se ve en http://127.0.0.1:4200/runs. Si el puerto 4200 está ocupado, usar
+`prefect server start --port 4201` y cambiar el puerto en `PREFECT_API_URL`.
+
+- **Salida:** `data/processed/clima_horario_AAAA-MM-DD_HHMMSS.csv` (hora de Argentina).
+- **Reintentos:** además de los del cliente HTTP, Prefect reintenta la ingesta 2 veces
+  (a los 5 y 15 s), solo ante errores transitorios.
+- **Fallos parciales:** se guarda lo descargado y el flow termina en `Failed`.
+
+El PDF de esta entrega se genera con
+`python tools/build_pdf_orquestacion.py --apellido TuApellido --nombre TuNombre`.
+
+### Pipeline trazable con MLflow
+
+`src/pipeline_trazable.py` extiende el flow anterior: reutiliza sus tareas de ingesta,
+limpieza y guardado, entrena un modelo (`RandomForestRegressor` que estima la temperatura
+a partir de hora, humedad, lluvia, viento y ubicación) y deja **cada ejecución persistida
+en MLflow**, en el experimento `AI_Automation_Pipeline`.
+
+| Qué | Cómo se registra |
+|---|---|
+| Linaje | Tag `prefect_flow_run_id` con el ID del flow run de Prefect (más nombre del flow y del run). El run de MLflow se llama igual que el de Prefect |
+| Parámetros | `mlflow.log_params()`: todos los parámetros del flow (`test_size`, `n_estimators`, `max_depth`, `random_state`...) y la configuración de la ingesta |
+| Métricas de negocio | Ciudades OK/fallidas, registros crudos/limpios/descartados, duración de la ingesta, temperatura media, precipitación total |
+| Métricas del modelo | MAE, RMSE, R² sobre el conjunto de test |
+| Artefactos | `datos/clima_horario_*.csv` (dataset de entrenamiento), `reportes/resumen_por_ciudad.csv`, `reportes/evaluacion_modelo.png` |
+| Modelo | `mlflow.sklearn.log_model()` con firma y ejemplo de entrada, registrado en el Model Registry como **`modelo_temperatura_clima`** |
+| Linaje inverso | En Prefect, el flow run tiene un artefacto `mlflow-run` con el link al run de MLflow |
+
+Tres terminales, desde la raíz del proyecto:
+
+```bash
+# 1. MLflow (la base SQLite es necesaria para el Model Registry)
+mlflow server --backend-store-uri sqlite:///mlflow.db --host 127.0.0.1 --port 5000 --workers 1
+
+# 2. Prefect
+prefect server start
+
+# 3. El flow
+PREFECT_API_URL=http://127.0.0.1:4200/api python src/pipeline_trazable.py
+```
+
+En PowerShell, el paso 3 es:
+`$env:PREFECT_API_URL="http://127.0.0.1:4200/api"; python src/pipeline_trazable.py`.
+
+- **MLflow UI:** http://127.0.0.1:5000 → experimento `AI_Automation_Pipeline`
+  (y la pestaña *Models* para el registry). La URL sale de `MLFLOW_TRACKING_URI` en `.env`.
+- **`--workers 1`:** en Windows, con varios workers el servidor de MLflow deja algunas
+  solicitudes colgadas 120 s. Con uno solo responde al instante.
+- **Fallos parciales:** si alguna ciudad falla, el modelo se guarda en el run pero **no**
+  se registra como nueva versión; el run queda `FAILED` en MLflow y `Failed` en Prefect,
+  con los tags `ingesta_estado=parcial` y `ciudades_fallidas`.
+- Si el servidor de MLflow no responde, el flow se detiene enseguida con un mensaje que
+  indica cómo iniciarlo.
+- `mlflow.db` y `mlartifacts/` (datos del servidor local) no se versionan.
 
 ### Tests
 

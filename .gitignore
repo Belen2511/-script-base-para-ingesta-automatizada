@@ -25,3 +25,7 @@ logs/
 build/
 dist/
 .pytest_cache/
+
+# MLflow local (base del servidor y artefactos)
+mlflow.db
+mlartifacts/
