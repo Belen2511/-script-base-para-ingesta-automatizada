@@ -36,3 +36,6 @@ locations:
   - name: ushuaia
     latitude: -54.80
     longitude: -68.30
+  - name: posadas          # capital de Misiones
+    latitude: -27.37
+    longitude: -55.90

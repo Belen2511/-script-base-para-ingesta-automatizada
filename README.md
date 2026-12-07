@@ -8,9 +8,9 @@ conexión, parseo y almacenamiento **desacopladas** en clases.
 ## Qué datos descarga
 
 Datos meteorológicos horarios de la API pública [Open-Meteo](https://open-meteo.com/en/docs)
-(`GET /v1/forecast`) para 8 ciudades argentinas definidas en
+(`GET /v1/forecast`) para 9 ciudades argentinas definidas en
 [`config/sources.yaml`](config/sources.yaml): Buenos Aires, Córdoba, Rosario, Mendoza,
-Salta, Bariloche, Mar del Plata y Ushuaia.
+Salta, Bariloche, Mar del Plata, Ushuaia y Posadas (Misiones).
 
 | Variable | Unidad |
 |---|---|
@@ -107,13 +107,13 @@ python src/main.py --sources otra_config.yaml
 Ejemplo de salida:
 
 ```
-2026-11-24 10:15:02 | INFO     | ingestion.main | Inicio de ingesta run_id=20261124T131502Z | 8 fuentes | timeout=10.0s | reintentos=3 | concurrencia=5
+2026-11-24 10:15:02 | INFO     | ingestion.main | Inicio de ingesta run_id=20261124T131502Z | 9 fuentes | timeout=10.0s | reintentos=3 | concurrencia=5
 2026-11-24 10:15:03 | INFO     | ingestion.main | [cordoba] OK: 48 registros
 ...
 2026-11-24 10:15:03 | INFO     | ingestion.main | Concurrente (asyncio.gather): 0.41 s
 2026-11-24 10:15:03 | INFO     | ingestion.main | BENCHMARK -> secuencial 1.92 s vs concurrente 0.41 s | 4.7x más rápido
-2026-11-24 10:15:03 | INFO     | ingestion.storage | 384 registros guardados en data/processed/weather_hourly_20261124T131502Z.csv
-2026-11-24 10:15:03 | INFO     | ingestion.main | Ingesta finalizada correctamente: 8/8 fuentes
+2026-11-24 10:15:03 | INFO     | ingestion.storage | 432 registros guardados en data/processed/weather_hourly_20261124T131502Z.csv
+2026-11-24 10:15:03 | INFO     | ingestion.main | Ingesta finalizada correctamente: 9/9 fuentes
 ```
 
 Códigos de salida: `0` todo OK · `1` alguna fuente falló (las demás se guardan igual) ·
