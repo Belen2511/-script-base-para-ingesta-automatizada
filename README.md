@@ -145,8 +145,8 @@ El historial se ve en http://127.0.0.1:4200/runs. Si el puerto 4200 está ocupad
   (a los 5 y 15 s), solo ante errores transitorios.
 - **Fallos parciales:** se guarda lo descargado y el flow termina en `Failed`.
 
-El PDF de esta entrega se genera con`
-`python tools/build_pdf_orquestacion.py --apellido TuApellido --nombre TuNombre.
+El PDF de esta entrega se genera con
+`python tools/build_pdf_orquestacion.py --apellido TuApellido --nombre TuNombre`.
 
 ### Pipeline trazable con MLflow
 
