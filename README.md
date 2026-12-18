@@ -46,6 +46,7 @@ comerciales); si se define, el cliente la envía como parámetro `apikey`.
 │   ├── main.py               # Script principal: orquesta con asyncio.gather()
 │   ├── pipeline.py           # Flow de Prefect: ingesta -> limpieza -> guardado
 │   ├── pipeline_trazable.py  # Flow de Prefect + MLflow: entrena, registra y traza
+│   ├── motor_inferencia.py   # RAG con LangChain: Chroma + Ollama + salida JSON
 │   ├── check_env.py          # Verificación del entorno (Checkpoint 1)
 │   └── ingestion/            # Paquete de ingesta
 │       ├── client.py         # DataCollector: sesión httpx async, timeout, reintentos
@@ -62,7 +63,7 @@ comerciales); si se define, el cliente la envía como parámetro `apikey`.
 
 ## Instalación
 
-Requiere Python 3.10 o superior. Desde la raíz del proyecto (o dentro del Dev Container):
+Requiere Python 3.10–3.12 (con 3.13 o superior algunas dependencias fijadas no tienen wheels y la instalación falla). Desde la raíz del proyecto (o dentro del Dev Container):
 
 ```bash
 python -m venv .venv
@@ -144,8 +145,8 @@ El historial se ve en http://127.0.0.1:4200/runs. Si el puerto 4200 está ocupad
   (a los 5 y 15 s), solo ante errores transitorios.
 - **Fallos parciales:** se guarda lo descargado y el flow termina en `Failed`.
 
-El PDF de esta entrega se genera con
-`python tools/build_pdf_orquestacion.py --apellido TuApellido --nombre TuNombre`.
+El PDF de esta entrega se genera con`
+`python tools/build_pdf_orquestacion.py --apellido TuApellido --nombre TuNombre.
 
 ### Pipeline trazable con MLflow
 
@@ -190,6 +191,38 @@ En PowerShell, el paso 3 es:
 - Si el servidor de MLflow no responde, el flow se detiene enseguida con un mensaje que
   indica cómo iniciarlo.
 - `mlflow.db` y `mlartifacts/` (datos del servidor local) no se versionan.
+
+### Motor de inferencia con LangChain (RAG)
+
+`src/motor_inferencia.py` responde preguntas técnicas sobre este mismo proyecto usando como
+base de conocimiento su README, su código, `config/sources.yaml` y `logs/ingestion.log`.
+
+| Pieza | Configuración |
+|---|---|
+| Chunking | `RecursiveCharacterTextSplitter`, 1000 caracteres con 150 de solapamiento; Markdown por títulos, Python por funciones, logs por líneas |
+| Vector Store | ChromaDB con `persist_directory` en `vectorstore/chroma` (no se versiona): solo se calculan embeddings de lo que cambió |
+| Retriever | `k=4` y umbral de similitud coseno `0.5` (calibrado con bge-m3); sin fragmentos relevantes responde "No lo sé" sin llamar al LLM |
+| ChatModel | `qwen2.5:3b` local con Ollama, `temperature=0`, respuesta en modo JSON |
+| Embeddings | `bge-m3` (multilingüe) con Ollama |
+| Salida | `PydanticOutputParser` con el esquema `RespuestaMotor` (respuesta, encontrado_en_contexto, fuentes, evidencia, confianza) |
+| Orquestación | `@flow` de Prefect `motor-inferencia-rag` |
+| Trazabilidad | Experimento MLflow `AI_Inference_Engine`: `chunk_size`, `model_name`, `retrieval_k` y demás parámetros, tag `prefect_flow_run_id`, métricas (tokens, latencia, fuentes inventadas) y artefactos (resultados, esquema, prompt) |
+
+Corre 100% local, sin API keys. Requiere [Ollama](https://ollama.com) con los modelos descargados
+y los servidores de MLflow y Prefect levantados:
+
+```bash
+ollama pull qwen2.5:3b
+ollama pull bge-m3
+PREFECT_API_URL=http://127.0.0.1:4200/api python src/motor_inferencia.py
+python src/motor_inferencia.py --pregunta "¿Qué hace el cliente ante un error 429?"
+```
+
+Cada corrida deja en `data/inferencia/` los resultados (`resultados_*.json`) y el log de Prefect
+(`ejecucion_*.log`). El informe de la entrega se genera con
+`python tools/build_pdf_langchain.py --nombre TuNombre --apellido TuApellido` y usa dos capturas:
+`docs/capturas/prefect_langchain_run.png` (la corrida en Prefect) y
+`docs/capturas/mlflow_langchain_params.png` (los parámetros del run en MLflow).
 
 ### Tests
 

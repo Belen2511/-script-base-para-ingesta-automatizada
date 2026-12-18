@@ -29,3 +29,6 @@ dist/
 # MLflow local (base del servidor y artefactos)
 mlflow.db
 mlartifacts/
+
+# Índice vectorial local de Chroma (se regenera desde los documentos)
+vectorstore/
